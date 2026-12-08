@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The libraries budyk links statically, pinned: one line each,
+#
+#   NAME VERSION SHA256 URL [URL ...]
+#
+# scripts/fetch-sources.sh takes the first URL whose download has that
+# SHA-256. The hashes are the FreeBSD ports' own (distinfo of
+# textproc/libyaml, lang/lua54, security/libargon2), so a release here
+# builds from the same bytes the packages do. The second URL is FreeBSD's
+# copy of the port's distfile: plain HTTP, as the ports fetch it, the hash
+# being what is trusted.
+
+libyaml 0.2.7    0c39256b8be0fc689f5c7bfdea1bc9f3fb1fd648468fd3cc6fd375e09ffb6f13 https://github.com/yaml/libyaml/releases/download/0.2.7/yaml-0.2.7.tar.gz http://distcache.freebsd.org/ports-distfiles/yaml-0.2.7.tar.gz
+lua     5.4.8    4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae https://www.lua.org/ftp/lua-5.4.8.tar.gz http://distcache.freebsd.org/ports-distfiles/lua-5.4.8.tar.gz
+argon2  20190702 daf972a89577f8772602bf2eb38b6a3dd3d922bf5724d45e7f9589b5e830442c https://github.com/P-H-C/phc-winner-argon2/archive/refs/tags/20190702.tar.gz http://distcache.freebsd.org/ports-distfiles/P-H-C-phc-winner-argon2-20190702_GH0.tar.gz

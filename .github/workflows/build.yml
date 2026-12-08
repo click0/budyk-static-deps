@@ -1,0 +1,308 @@
+# SPDX-License-Identifier: BSD-3-Clause
+name: Build
+
+# Builds the static libraries of deps.txt for every target, tests each
+# with tests/deps_test.c (run here for Linux, in a FreeBSD virtual machine
+# for the FreeBSD targets, arm64 emulated), and publishes them:
+#
+#   * push, pull request: build and test, publish nothing;
+#   * Run workflow on main with `tag` vX.Y.Z (the usual way: the session
+#     starts it through the API, CLAUDE.md "Release"): checks that VERSION
+#     and CHANGELOG.md are at that version and the tag is new, builds,
+#     tests, and publishes the release, creating the tag on the commit it
+#     built (a tag made with the workflow's token starts no run of its own);
+#   * a vX.Y.Z tag pushed (a release published by hand): the same for it.
+#
+# A release has, per target, budyk-static-deps-VERSION-TARGET.tar.gz and
+# its .sha256, and SHA256SUMS over all of them.
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Publish as release vX.Y.Z (run on main); empty = build and test only'
+        required: false
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# Read-only for every job but publish: the build jobs run the tree's own
+# scripts and third-party actions.
+permissions:
+  contents: read
+
+jobs:
+  # ----------------------------------------------------------------------
+  # The version in the archive names, and whether to publish.
+  # ----------------------------------------------------------------------
+  meta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      publish: ${{ steps.v.outputs.publish }}
+      epoch: ${{ steps.v.outputs.epoch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          SRC=$(tr -d ' \n' < VERSION)
+          TAG=
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG=$GITHUB_REF_NAME
+          elif [ -n "${INPUT_TAG:-}" ]; then
+            TAG=$INPUT_TAG
+            # A release is cut from main as it is.
+            if [ "$GITHUB_REF" != refs/heads/main ]; then
+              echo "::error::tag $TAG: run the workflow on main"
+              exit 1
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+              echo "::error::tag $TAG exists already"
+              exit 1
+            fi
+          fi
+          if [ -n "$TAG" ]; then
+            if ! echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::tag '$TAG' is not vX.Y.Z"
+              exit 1
+            fi
+            VER=${TAG#v}
+            if [ "$SRC" != "$VER" ]; then
+              echo "::error::tag $TAG, but VERSION says $SRC"
+              exit 1
+            fi
+            if ! grep -q "^## \[$VER\]" CHANGELOG.md; then
+              echo "::error::CHANGELOG.md has no '## [$VER]' section"
+              exit 1
+            fi
+            PUBLISH=true
+          else
+            VER=$SRC-${GITHUB_SHA::8}
+            PUBLISH=false
+          fi
+          {
+            echo "version=$VER"
+            echo "tag=$TAG"
+            echo "publish=$PUBLISH"
+            echo "epoch=$(git log -1 --format=%ct)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved $VER${TAG:+ (publishing $TAG)}"
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck -x -s sh scripts/*.sh tests/build-test.sh
+
+  # ----------------------------------------------------------------------
+  # One target each: sources, sysroot, libraries, the test, the archive.
+  # ----------------------------------------------------------------------
+  build:
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64
+          - target: freebsd14-amd64
+            release: '14.4'
+            arch: amd64
+          - target: freebsd14-aarch64
+            release: '14.4'
+            arch: aarch64
+          - target: freebsd15-amd64
+            release: '15.1'
+            arch: amd64
+          - target: freebsd15-aarch64
+            release: '15.1'
+            arch: aarch64
+    name: Build ${{ matrix.target }}
+    env:
+      TARGET: ${{ matrix.target }}
+      RELEASE: ${{ matrix.release }}
+      ARCH: ${{ matrix.arch }}
+      NAME: budyk-static-deps-${{ needs.meta.outputs.version }}-${{ matrix.target }}
+      SOURCE_DATE_EPOCH: ${{ needs.meta.outputs.epoch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cross toolchain (clang, lld, llvm-ar)
+        if: matrix.release != ''
+        run: |
+          set -e
+          for i in 1 2 3; do
+            sudo apt-get update -q && sudo apt-get install -y -q clang lld llvm && break
+            sleep $((i * 10))
+          done
+          clang --version | head -1
+
+      - name: Sources (each against the SHA-256 in deps.txt)
+        run: scripts/fetch-sources.sh "$RUNNER_TEMP/src"
+
+      - name: FreeBSD sysroot (base.txz, against its MANIFEST)
+        if: matrix.release != ''
+        run: scripts/freebsd-sysroot.sh "$RELEASE" "$ARCH" "$RUNNER_TEMP/sysroot"
+
+      - name: Build the libraries
+        run: |
+          set -e
+          [ -z "$RELEASE" ] || export FREEBSD_SYSROOT="$RUNNER_TEMP/sysroot"
+          scripts/build.sh "$TARGET" "$RUNNER_TEMP/src" "$RUNNER_TEMP/prefix"
+          cat "$RUNNER_TEMP/prefix/share/budyk-static-deps/BUILDINFO"
+
+      - name: Test (run on Linux; for FreeBSD, file(1) here and the VM below)
+        run: |
+          set -e
+          [ -z "$RELEASE" ] || export FREEBSD_SYSROOT="$RUNNER_TEMP/sysroot"
+          mkdir -p test
+          tests/build-test.sh "$TARGET" "$RUNNER_TEMP/prefix" test/deps_test
+
+      - name: Package
+        run: scripts/package.sh "$RUNNER_TEMP/prefix" "$NAME" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.release != ''
+        with:
+          name: test-${{ matrix.target }}
+          path: test/deps_test
+          if-no-files-found: error
+
+  # ----------------------------------------------------------------------
+  # The FreeBSD test binaries, run on FreeBSD: the release each was built
+  # against, both machines (arm64 emulated).
+  # ----------------------------------------------------------------------
+  test-freebsd:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: freebsd14-amd64
+            release: '14.4'
+            machine: x86-64
+          - target: freebsd15-amd64
+            release: '15.1'
+            machine: x86-64
+          - target: freebsd14-aarch64
+            release: '14.4'
+            machine: arm64
+          - target: freebsd15-aarch64
+            release: '15.1'
+            machine: arm64
+    name: Test ${{ matrix.target }} on FreeBSD ${{ matrix.release }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-${{ matrix.target }}
+          path: t
+
+      - name: Run on FreeBSD
+        uses: cross-platform-actions/action@v1.6.0
+        timeout-minutes: 25
+        with:
+          operating_system: freebsd
+          architecture: ${{ matrix.machine }}
+          version: ${{ matrix.release }}
+          shell: sh
+          memory: 2G
+          cpu_count: 2
+          run: |
+            set -e
+            uname -a
+            chmod +x t/deps_test
+            t/deps_test
+
+  # ----------------------------------------------------------------------
+  # The release: a tag push, or the `tag` input (the release then creates
+  # the tag, on the commit that was built).
+  # ----------------------------------------------------------------------
+  publish:
+    needs: [meta, lint, build, test-freebsd]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # needed by softprops/action-gh-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+
+      - name: Check the archives, write SHA256SUMS
+        run: |
+          set -eu
+          cd dist
+          sha256sum -c ./*.sha256
+          n=$(find . -maxdepth 1 -name '*.tar.gz' | wc -l)
+          if [ "$n" -ne 5 ]; then
+            echo "::error::$n archives, not 5"
+            exit 1
+          fi
+          sha256sum ./*.tar.gz | sed 's# \./# #' > SHA256SUMS
+          cat SHA256SUMS
+
+      # This version's CHANGELOG section, from its "## [X.Y.Z]" heading up
+      # to the next "## [" heading, without its "[X.Y.Z]: <url>" line.
+      - name: Release notes from CHANGELOG
+        env:
+          VER: ${{ needs.meta.outputs.version }}
+        run: |
+          set -eu
+          awk -v ver="$VER" '
+            /^## \[/ { if (found) exit; if (index($0, "## [" ver "]") == 1) { found = 1; next } }
+            found && index($0, "[" ver "]: ") != 1 { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::CHANGELOG.md has no '## [$VER]' section"
+            exit 1
+          fi
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: budyk-static-deps ${{ needs.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: false
+          body_path: ${{ github.workspace }}/release-notes.md
+          files: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
