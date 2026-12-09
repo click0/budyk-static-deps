@@ -10,6 +10,21 @@ flags, a new patch for a rebuild of the same.
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-09
+
+The FreeBSD 14 archives are built against 14.5, the oldest supported
+14.x from 2027: FreeBSD 14.4 reaches its end of life on 31 December
+2026, after which its `base.txz` leaves download.freebsd.org. The same
+sources and flags as 1.0.0; the test runs on FreeBSD 14.5 (amd64 and
+arm64) instead of 14.4. Every archive is new bytes (the release
+commit's time is in it), the layout and the names are not.
+
+### Changed
+
+- `freebsd14-amd64` and `freebsd14-aarch64`: built against FreeBSD 14.5's
+  `base.txz`, tested on 14.5. A static program linked with them is for
+  14.5 and later 14.x.
+
 ## [1.0.0] — 2026-12-08
 
 The static libraries budyk links, built from their pinned sources for
@@ -36,4 +51,5 @@ binary takes all three from one place, at versions chosen here.
   parses, Lua runs a chunk, Argon2's known answers), run in CI on Linux
   and on FreeBSD 14.4 and 15.1, amd64 and arm64.
 
+[1.0.1]: https://github.com/click0/budyk-static-deps/releases/tag/v1.0.1
 [1.0.0]: https://github.com/click0/budyk-static-deps/releases/tag/v1.0.0
