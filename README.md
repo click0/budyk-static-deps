@@ -19,8 +19,8 @@ than whatever the packages are at that week.
 
 | Target | Built for | Tested on |
 |---|---|---|
-| `freebsd14-amd64` | FreeBSD 14.4 (works on later 14.x) | FreeBSD 14.4 amd64 |
-| `freebsd14-aarch64` | FreeBSD 14.4 | FreeBSD 14.4 arm64 (emulated) |
+| `freebsd14-amd64` | FreeBSD 14.5 (works on later 14.x) | FreeBSD 14.5 amd64 |
+| `freebsd14-aarch64` | FreeBSD 14.5 | FreeBSD 14.5 arm64 (emulated) |
 | `freebsd15-amd64` | FreeBSD 15.1 | FreeBSD 15.1 amd64 |
 | `freebsd15-aarch64` | FreeBSD 15.1 | FreeBSD 15.1 arm64 (emulated) |
 | `linux-amd64` | glibc, Ubuntu 24.04 | Ubuntu 24.04 |
@@ -48,9 +48,9 @@ share/licenses/{libyaml,lua,argon2}/   share/budyk-static-deps/BUILDINFO
 ```
 
 ```sh
-sha256sum -c budyk-static-deps-1.0.0-freebsd14-amd64.tar.gz.sha256
+sha256sum -c budyk-static-deps-1.0.1-freebsd14-amd64.tar.gz.sha256
 mkdir -p /opt/budyk-deps
-tar -xzf budyk-static-deps-1.0.0-freebsd14-amd64.tar.gz --strip-components=1 -C /opt/budyk-deps
+tar -xzf budyk-static-deps-1.0.1-freebsd14-amd64.tar.gz --strip-components=1 -C /opt/budyk-deps
 cmake -B build -DCMAKE_PREFIX_PATH=/opt/budyk-deps     # in budyk's tree
 ```
 
@@ -64,11 +64,11 @@ scripts/fetch-sources.sh src                       # against deps.txt's SHA-256
 scripts/build.sh linux-amd64 src out/linux-amd64
 tests/build-test.sh linux-amd64 out/linux-amd64 deps_test
 
-scripts/freebsd-sysroot.sh 14.4 amd64 sysroot-14.4-amd64   # needs clang, lld, llvm
-FREEBSD_SYSROOT=$PWD/sysroot-14.4-amd64 scripts/build.sh freebsd14-amd64 src out/freebsd14-amd64
-FREEBSD_SYSROOT=$PWD/sysroot-14.4-amd64 tests/build-test.sh freebsd14-amd64 out/freebsd14-amd64 deps_test
+scripts/freebsd-sysroot.sh 14.5 amd64 sysroot-14.5-amd64   # needs clang, lld, llvm
+FREEBSD_SYSROOT=$PWD/sysroot-14.5-amd64 scripts/build.sh freebsd14-amd64 src out/freebsd14-amd64
+FREEBSD_SYSROOT=$PWD/sysroot-14.5-amd64 tests/build-test.sh freebsd14-amd64 out/freebsd14-amd64 deps_test
 
-scripts/package.sh out/linux-amd64 budyk-static-deps-1.0.0-linux-amd64 dist
+scripts/package.sh out/linux-amd64 budyk-static-deps-1.0.1-linux-amd64 dist
 ```
 
 The archives are reproducible: the same sources, compiler and

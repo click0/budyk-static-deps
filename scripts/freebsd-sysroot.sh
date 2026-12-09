@@ -5,7 +5,7 @@
 #
 #   scripts/freebsd-sysroot.sh VERSION ARCH DIR
 #
-# VERSION is a FreeBSD release (14.4, 15.1, ...), ARCH amd64 or aarch64.
+# VERSION is a FreeBSD release (14.5, 15.1, ...), ARCH amd64 or aarch64.
 # DIR gets the release's headers and libraries (/usr/include, /usr/lib and
 # /lib of base.txz): enough to compile the libraries and to link the test
 # program statically. No packages: the libraries are what is built here.
@@ -31,7 +31,7 @@ case "$ARCH" in
 esac
 case "$VER" in
     [0-9]*.[0-9]*) ;;
-    *) echo "freebsd-sysroot.sh: VERSION is a release such as 14.4, not '$VER'" >&2; exit 2 ;;
+    *) echo "freebsd-sysroot.sh: VERSION is a release such as 14.5, not '$VER'" >&2; exit 2 ;;
 esac
 DIST=${FREEBSD_DIST:-https://download.freebsd.org/releases/$DISTARCH/$VER-RELEASE}
 

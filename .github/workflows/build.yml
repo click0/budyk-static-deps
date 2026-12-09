@@ -124,10 +124,10 @@ jobs:
         include:
           - target: linux-amd64
           - target: freebsd14-amd64
-            release: '14.4'
+            release: '14.5'
             arch: amd64
           - target: freebsd14-aarch64
-            release: '14.4'
+            release: '14.5'
             arch: aarch64
           - target: freebsd15-amd64
             release: '15.1'
@@ -207,13 +207,13 @@ jobs:
       matrix:
         include:
           - target: freebsd14-amd64
-            release: '14.4'
+            release: '14.5'
             machine: x86-64
           - target: freebsd15-amd64
             release: '15.1'
             machine: x86-64
           - target: freebsd14-aarch64
-            release: '14.4'
+            release: '14.5'
             machine: arm64
           - target: freebsd15-aarch64
             release: '15.1'
